@@ -9,6 +9,7 @@
 <meta property="og:title" content="سفره‌ی هفت‌سین · نوروز ۱۴۰۶">
 <meta property="og:description" content="یه آرزو روی سفره بذار! آرزوها تا لحظه‌ی تحویل سال مهروموم می‌مونن و فقط صاحب سفره می‌تونه بخونتشون.">
 <title>سفره‌ی هفت‌سین · نوروز ۱۴۰۶</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d3233'/%3E%3Cpath d='M32 5 59 32 32 59 5 32Z' fill='none' stroke='%23d8b273' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23f2dda9'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23b8304a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap" rel="stylesheet">
@@ -584,6 +585,18 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
   .sheet{ max-width:460px; }
   .item-grid{ gap:10px; }
 }
+
+/* ---------- موبایل: فاصله از نشان Netlify و جلوگیری از زوم iOS ---------- */
+@media (max-width:640px){
+  .app{ padding-bottom: calc(182px + var(--safe-b)); }
+  .stage{ width:60%; margin:-12px auto 2px; }
+  .sub{ margin-bottom:8px; }
+  .lock-note{ margin-top:8px; }
+  .designer-note{ margin:6px auto 2px; }
+  .cta-bar{ bottom: calc(70px + var(--safe-b)); padding-bottom:14px; }
+  .toast{ bottom: calc(176px + var(--safe-b)); }
+  input, textarea, select{ font-size:16px; }
+}
 </style>
 </head>
 <body>
@@ -733,6 +746,8 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
       <input type="email" id="ownerEmail" placeholder="you@example.com" autocomplete="email" dir="ltr">
       <span class="lbl">رمز عبور</span>
       <input type="password" id="ownerPass" placeholder="••••••••" autocomplete="current-password" dir="ltr">
+      <button class="btn-ghost" id="forgotPass" type="button" style="margin-top:10px">رمز عبور رو فراموش کردی؟</button>
+      <p class="privacy" id="ownerRecoverMsg" hidden></p>
       <p class="privacy" id="ownerMailHint">با همان ایمیلی وارد شو که سفره رو با اون ساختی. اگر تازه‌کاری، توی شیت «سفره‌ی خودت رو بساز» ثبت‌نام کن.</p>
     </div>
 
@@ -748,7 +763,7 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
       <h2 id="createTitle">سفره‌ی خودت رو بساز</h2>
       <button class="x" type="button" data-close aria-label="بستن">×</button>
     </div>
-    <p class="msg-text">یه سفره‌ی تازه با اسم خودت، یه لینک که توی استوری می‌ذاری، و یه رمز که فقط خودت می‌دونی.</p>
+    <p class="msg-text" id="createIntro">یه سفره‌ی تازه با اسم خودت، یه لینک که توی استوری می‌ذاری، و یه رمز که فقط خودت می‌دونی.</p>
 
     <span class="lbl">اسمت روی سفره</span>
     <input type="text" id="newName" maxlength="24" placeholder="مثلاً سارا" autocomplete="off">
@@ -757,8 +772,10 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
     <input type="text" id="newSlug" maxlength="24" placeholder="sara" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
     <div class="slug-preview" id="slugPreview">haftsin.ir/s/…</div>
 
-    <span class="lbl">رمز سفره <span class="hint">(۴ رقم؛ برای ورود خودت)</span></span>
-    <input type="password" id="newPin" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off">
+    <div id="newPinBox">
+      <span class="lbl">رمز سفره <span class="hint">(۴ رقم؛ برای ورود خودت)</span></span>
+      <input type="password" id="newPin" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off">
+    </div>
 
     <div id="createAuthBox" hidden>
       <span class="lbl">ایمیل <span class="hint">(برای ورود دوباره به سفره)</span></span>
@@ -1374,6 +1391,7 @@ var LS_TABLES = 'haftsin.v1.tables';
 var LS_WISHES = 'haftsin.v1.wishes.';
 var LS_MINE = 'haftsin.v1.mine.';
 var SS_PREVIEW = 'haftsin.v1.preview';
+var LS_SESSION = 'haftsin.v1.session';
 
 var state = {
   tables: [],
@@ -1385,7 +1403,8 @@ var state = {
   freshId: null,
   liveToken: null,
   liveUser: null,
-  tahvilShown: false
+  tahvilShown: false,
+  landing: false
 };
 
 function readJSON(key, fallback) {
@@ -1444,11 +1463,43 @@ function seedDemo() {
   return tables;
 }
 
+function apiError(status, data, path) {
+  var ec = '', code = '', text = '';
+  if (data && typeof data === 'object') {
+    ec = String(data.error_code || '');
+    code = String(data.code || '');
+    text = String(data.msg || data.message || data.hint || data.error_description || '');
+  } else if (typeof data === 'string') {
+    text = data;
+  }
+  var msg;
+  if (ec === 'invalid_credentials' || (status === 400 && /\/auth\/v1\/token/.test(path || '') && /invalid/i.test(text))) {
+    msg = 'ایمیل یا رمز عبور اشتباهه';
+  } else if (ec === 'email_exists' || ec === 'user_already_exists' || /already registered|already been registered/i.test(text)) {
+    msg = 'با این ایمیل قبلاً حساب ساخته شده؛ از تب ورود وارد شو';
+  } else if (ec === 'weak_password' || /password should be at least|weak password/i.test(text)) {
+    msg = 'رمز عبور باید حداقل ۶ کاراکتر باشه';
+  } else if (ec === 'validation_failed' || /unable to validate email|invalid format/i.test(text)) {
+    msg = 'فرمت ایمیل درست نیست';
+  } else if (code === '23505' || status === 409 || /duplicate key/i.test(text)) {
+    msg = 'این آیدی قبلاً گرفته شده؛ یه آیدی دیگه امتحان کن';
+  } else if (ec === 'over_email_send_rate_limit' || status === 429) {
+    msg = 'یه کم صبر کن و دوباره امتحان کن';
+  } else if (code === '23514') {
+    msg = 'اطلاعات فرم درست نیست؛ یه بار دیگه چک کن';
+  } else {
+    msg = 'یه مشکلی پیش اومد؛ یه بار دیگه امتحان کن';
+  }
+  var err = new Error(msg);
+  err.status = status; err.code = code || ec; err.raw = text;
+  return err;
+}
+
 function api(path, opts) {
   opts = opts || {};
   var headers = {
     'apikey': CLOUD.anonKey,
-    'Authorization': 'Bearer ' + (state.liveToken || CLOUD.anonKey),
+    'Authorization': 'Bearer ' + (opts.anon ? CLOUD.anonKey : (state.liveToken || CLOUD.anonKey)),
     'Content-Type': 'application/json'
   };
   if (opts.prefer) headers['Prefer'] = opts.prefer;
@@ -1460,19 +1511,72 @@ function api(path, opts) {
     return r.text().then(function (txt) {
       var data;
       try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
-      if (!r.ok) {
-        var m = (data && (data.message || data.hint || data.error_description)) || data || ('HTTP ' + r.status);
-        throw new Error(String(m));
-      }
+      if (!r.ok) throw apiError(r.status, data, path);
       return data;
     });
   });
 }
 
+/* ——— نگهداری نشست صاحب سفره (token / user / refresh_token) ——— */
+function applyAuth(res) {
+  if (!res || !res.access_token) return;
+  state.liveToken = res.access_token;
+  if (res.user) state.liveUser = res.user;
+  var prev = readJSON(LS_SESSION, null) || {};
+  var expiresAt = Date.now() + ((Number(res.expires_in) || 3600) * 1000);
+  writeJSON(LS_SESSION, {
+    access_token: res.access_token,
+    refresh_token: res.refresh_token || prev.refresh_token || null,
+    expires_at: expiresAt,
+    user: state.liveUser || prev.user || null
+  });
+}
+
+function clearAuth() {
+  state.liveToken = null;
+  state.liveUser = null;
+  try { localStorage.removeItem(LS_SESSION); } catch (e) { /* بی‌خطر */ }
+}
+
+function restoreSession() {
+  var s = readJSON(LS_SESSION, null);
+  if (!s || !s.access_token) return Promise.resolve(false);
+  state.liveToken = s.access_token;
+  state.liveUser = s.user || null;
+  if (state.liveUser && s.expires_at && Date.now() < (Number(s.expires_at) - 60000)) {
+    return Promise.resolve(true);
+  }
+  if (!s.refresh_token) return Promise.resolve(!!state.liveToken);
+  return api('/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST', anon: true, body: { refresh_token: s.refresh_token }
+  }).then(function (res) {
+    applyAuth(res);
+    return !!state.liveToken;
+  }, function () {
+    clearAuth();
+    return false;
+  });
+}
+
+function loadMyTables() {
+  if (!IS_LIVE || !state.liveToken || !state.liveUser) return Promise.resolve(state.tables);
+  return api('/rest/v1/haftsin_tables?owner_user_id=eq.' + encodeURIComponent(state.liveUser.id) +
+             '&select=id,slug,display_name,created_at&order=created_at.asc')
+    .then(function (rows) {
+      state.tables = (rows || []).map(function (r) {
+        return { id: r.id, slug: r.slug, name: r.display_name };
+      });
+      return state.tables;
+    }, function (err) {
+      if (window.console && console.warn) console.warn(err);
+      return state.tables;
+    });
+}
+
 var Store = {
   loadTables: function () {
     if (!IS_LIVE) { state.tables = seedDemo(); return Promise.resolve(state.tables); }
-    return Promise.resolve([]);
+    return loadMyTables();
   },
 
   findTable: function (slug) {
@@ -1525,9 +1629,11 @@ var Store = {
       writeJSON(LS_WISHES + tableId, list);
       return Promise.resolve(rec);
     }
+    /* return=minimal: anon فقط INSERT دارد و SELECT ندارد (RLS) */
+    var tmpId = 'w_tmp_' + Date.now();
     return api('/rest/v1/haftsin_wishes', {
       method: 'POST',
-      prefer: 'return=representation',
+      prefer: 'return=minimal',
       body: {
         table_id: tableId,
         sender_name: w.sender_name || null,
@@ -1535,7 +1641,17 @@ var Store = {
         color: w.color,
         message: w.message
       }
-    }).then(function (rows) { return (rows && rows[0]) || w; });
+    }).then(function () {
+      return {
+        id: tmpId,
+        sender_name: w.sender_name || null,
+        item_type: w.item_type,
+        color: w.color,
+        message: w.message,
+        created_at: new Date().toISOString(),
+        _tmp: true
+      };
+    });
   },
 
   /* فقط صاحب سفره — و در دیتابیس زنده فقط بعد از لحظه‌ی تحویل سال */
@@ -1548,21 +1664,27 @@ var Store = {
                '&select=id,sender_name,item_type,color,message,created_at&order=created_at.asc');
   },
 
+  /* آیا این سفره مال کاربر لاگین‌شده است؟ (RPC امن SECURITY DEFINER) */
+  isMine: function (tid) {
+    return api('/rest/v1/rpc/is_my_haftsin', { method: 'POST', body: { tid: tid } })
+      .then(function (v) { return v === true; });
+  },
+
   signIn: function (email, password) {
     return api('/auth/v1/token?grant_type=password', {
-      method: 'POST',
+      method: 'POST', anon: true,
       body: { email: email, password: password }
     }).then(function (res) {
-      state.liveToken = res.access_token;
-      state.liveUser = res.user;
+      applyAuth(res);
       return res;
     });
   },
 
   signUp: function (email, password) {
-    return api('/auth/v1/signup', { method: 'POST', body: { email: email, password: password } })
+    return api('/auth/v1/signup', { method: 'POST', anon: true, body: { email: email, password: password } })
       .then(function (res) {
-        if (res && res.access_token) { state.liveToken = res.access_token; state.liveUser = res.user; }
+        if (res && res.access_token) applyAuth(res);
+        else if (res && res.user) state.liveUser = res.user;
         return res;
       });
   },
@@ -1595,8 +1717,15 @@ var Store = {
     var pw = password || ('haftsin-' + Math.random().toString(36).slice(2) + 'Aa1');
     return this.signUp(email, pw)
       .then(function (res) {
-        if (!state.liveToken) return Store.signIn(email, pw);
+        if (!state.liveToken) {
+          return Store.signIn(email, pw).then(null, function () {
+            throw new Error('با این ایمیل قبلاً حساب ساخته شده؛ از تب ورود وارد شو');
+          });
+        }
         return res;
+      }, function (err) {
+        /* شاید قبلاً با همین ایمیل ثبت‌نام کرده — با همان رمز وارد شو */
+        return Store.signIn(email, pw).then(function () { return err; }, function () { throw err; });
       })
       .then(go);
   }
@@ -1617,7 +1746,7 @@ function tickCountdown() {
       state.tahvilShown = true;
       $('#cdLabel').textContent = 'سال نو مبارک 🌸 حالا نامه‌ها باز می‌شن';
       burstPetals(38);
-      if (state.isOwner) render();
+      if (state.isOwner) { if (IS_LIVE) refresh(); else render(); }
     }
     return;
   }
@@ -1731,13 +1860,16 @@ function openLocked(w) {
 }
 
 function openWait(w) {
+  var txt = IS_LIVE
+    ? 'تو صاحب سفره‌ای، ولی تا ' + tahvilRemaining() + ' دیگه هیچ‌کس نمی‌تونه نامه‌ها رو بخونه. لحظه‌ی تحویل سال همه‌شون باز می‌شن.'
+    : 'تو صاحب سفره‌ای، ولی تا ' + tahvilRemaining() + ' دیگه هیچ‌کس نمی‌تونه نامه‌ها رو بخونه. اگه می‌خوای همین حالا تست کنی، پیش‌نمایش رو روشن کن.';
   openInfo('هنوز زوده',
     '<div class="centered">' +
       '<div class="lock-orb">' + LOCK_ICON + '</div>' +
       '<p class="msg-title">آرزوها لحظه‌ی تحویل سال باز می‌شن</p>' +
-      '<p class="msg-text">تو صاحب سفره‌ای، ولی تا ' + tahvilRemaining() + ' دیگه هیچ‌کس نمی‌تونه نامه‌ها رو بخونه. اگه می‌خوای همین حالا تست کنی، پیش‌نمایش رو روشن کن.</p>' +
+      '<p class="msg-text">' + txt + '</p>' +
     '</div>',
-    '<button class="btn-ghost" data-act="preview" type="button">🔓 پیش‌نمایش لحظه‌ی تحویل سال</button>');
+    IS_LIVE ? '' : '<button class="btn-ghost" data-act="preview" type="button">🔓 پیش‌نمایش لحظه‌ی تحویل سال</button>');
 }
 
 function openLetter(w, full) {
@@ -1749,7 +1881,8 @@ function openLetter(w, full) {
   seal.classList.add('breaking');
   $('#letterFrom').textContent = 'از طرف ' + (w.sender_name || 'یه مهمون ناشناس');
   $('#letterMeta').textContent = it.name + ' ' + c.name + ' · ' + ago(ts(w));
-  $('#letterBody').textContent = (full && full.message) ? full.message : 'این نامه روی این دستگاه پیدا نشد.';
+  $('#letterBody').textContent = (full && full.message) ? full.message
+    : (IS_LIVE ? 'این آرزو بعد از لحظه‌ی تحویل سال باز می‌شه.' : 'این نامه روی این دستگاه پیدا نشد.');
   $('#letterFoot').textContent = state.previewOpen && Date.now() < TAHVIL_MS
     ? 'این نامه در حالت پیش‌نمایش باز شده — روی نسخه‌ی واقعی، همه‌ی نامه‌ها لحظه‌ی تحویل سال باز می‌شن.'
     : 'این نامه لحظه‌ی تحویل سال باز شد — و فقط صاحب سفره می‌تونه بخونتش.';
@@ -1779,30 +1912,40 @@ function rowBtn(title, sub, act, extra) {
 
 function openMenu() {
   var html = '';
-  html += state.isOwner
-    ? rowBtn('خروج از حالت صاحب سفره', 'برگرد به حالت مهمون', 'ownerOut')
-    : rowBtn('ورود صاحب سفره', 'برای دیدن آرزوها', 'owner');
+  if (state.table) {
+    html += state.isOwner
+      ? rowBtn('خروج از حالت صاحب سفره', 'برگرد به حالت مهمون', 'ownerOut')
+      : rowBtn('ورود صاحب سفره', 'برای دیدن آرزوها', 'owner');
+    if (!state.isOwner && IS_LIVE && state.liveToken && state.liveUser) {
+      html += rowBtn('خروج از حساب', String(state.liveUser.email || ''), 'ownerOut');
+    }
+  } else if (IS_LIVE && state.liveToken && state.liveUser) {
+    html += rowBtn('خروج از حساب', String(state.liveUser.email || ''), 'ownerOut');
+  }
   html += rowBtn('سفره‌ی خودت رو بساز', 'یه لینک مال خودت بگیر', 'create');
-  if (state.tables.length > 1) html += rowBtn('سفره‌های من', fa(state.tables.length) + ' سفره روی این دستگاه', 'tables');
+  if (state.tables.length > 1) html += rowBtn('سفره‌های من', fa(state.tables.length) + ' سفره روی حسابت', 'tables');
   html += rowBtn('چه‌طوری کار می‌کنه؟', 'قاعده‌ی مهروموم شدن نامه‌ها', 'about');
-  openInfo('سفره‌ی ' + esc(state.table ? state.table.name : 'من'), html);
+  openInfo('سفره‌ی ' + (state.table ? state.table.name : 'من'), html);
 }
 
 function openTables() {
   var html = '';
   state.tables.forEach(function (t) {
-    var n = readJSON(LS_WISHES + t.id, []).length;
+    var right;
+    if (IS_LIVE) right = 'باز کن';
+    else { var n = readJSON(LS_WISHES + t.id, []).length; right = fa(n) + ' آرزو'; }
     html += '<button class="row-item" type="button" data-goto="' + esc(t.id) + '">' +
-      '<span class="rn"><b>' + esc(t.name) + (t.id === state.table.id ? ' ✓' : '') + '</b>' +
-      '<span dir="ltr">haftsin.ir/s/' + esc(t.slug) + '</span></span>' +
-      '<span class="go">' + fa(n) + ' آرزو</span></button>';
+      '<span class="rn"><b>' + esc(t.name) + (state.table && t.id === state.table.id ? ' ✓' : '') + '</b>' +
+      '<span dir="ltr">' + esc(shareUrlText(t.slug)) + '</span></span>' +
+      '<span class="go">' + right + '</span></button>';
   });
+  if (!state.tables.length) {
+    html = '<p class="msg-text centered">هنوز سفره‌ای با این حساب نساختی.</p>' +
+      '<button class="btn-ghost" data-act="create" type="button">سفره‌ی خودت رو بساز</button>';
+  }
   openInfo('سفره‌های من', html);
 }
 
-/* ===========================================================================
-   ۱۲. کشوی سفره
-   =========================================================================== */
 function openDrawer(page) {
   var total = state.items.length;
   var per = 9;
@@ -1902,6 +2045,8 @@ function submitWish() {
     closeOverlays();
     state.freshId = rec && rec.id;
     return refresh().then(function () {
+      if (rec && rec._tmp && state.items.length) state.freshId = state.items[state.items.length - 1].id;
+      renderWishes();
       toast('آرزوت روی سفره نشست 🌿');
       burstPetals(9);
       setTimeout(function () { state.freshId = null; }, 900);
@@ -1925,16 +2070,36 @@ function openOwnerSheet() {
     ? 'با همان ایمیلی وارد شو که سفره رو با اون ساختی.'
     : 'فقط صاحب سفره می‌تونه آرزوها رو بخونه — و اون هم از لحظه‌ی تحویل سال.';
   $('#ownerFoot').textContent = IS_LIVE
-    ? 'ورود از طریق Supabase Auth انجام می‌شه و متن پیام‌ها فقط بعد از لحظه‌ی تحویل سال به حسابت برمی‌گرده.'
-    : 'این صفحه پیش‌نمایشه؛ رمز فقط روی همین دستگاه چک می‌شه. توی نسخه‌ی متصل به دیتابیس، ورود با حساب Supabase انجام می‌شه.';
+    ? 'ورود از طریق حساب کاربری انجام می‌شه و متن پیام‌ها فقط بعد از لحظه‌ی تحویل سال به حسابت برمی‌گرده.'
+    : 'این صفحه پیش‌نمایشه؛ رمز فقط روی همین دستگاه چک می‌شه. توی نسخه‌ی متصل به دیتابیس، ورود با حساب کاربری انجام می‌شه.';
   $('#ownerPin').value = '';
   $('#ownerEmail').value = '';
   $('#ownerPass').value = '';
+  $('#ownerRecoverMsg').hidden = true;
+  $('#ownerRecoverMsg').textContent = '';
   openOverlay('#ovOwner');
   setTimeout(function () {
     var f = IS_LIVE ? $('#ownerEmail') : $('#ownerPin');
     if (f) f.focus();
   }, 260);
+}
+
+function recoverPassword() {
+  var email = $('#ownerEmail').value.trim();
+  if (!email) { toast('اول ایمیلت رو بنویس'); $('#ownerEmail').focus(); return; }
+  var btn = $('#forgotPass');
+  btn.disabled = true;
+  api('/auth/v1/recover', { method: 'POST', anon: true, body: { email: email } })
+    .then(function () {
+      var box = $('#ownerRecoverMsg');
+      box.hidden = false;
+      box.textContent = 'اگه این ایمیل ثبت شده باشه، لینک بازیابی رمز بهش فرستاده شد. ایمیلت رو چک کن.';
+      toast('ایمیل بازیابی فرستاده شد ✦');
+    })
+    .catch(function (err) {
+      toast(String((err && err.message) || 'فرستادن ایمیل بازیابی انجام نشد'));
+    })
+    .then(function () { btn.disabled = false; });
 }
 
 function onOwnerSubmit() {
@@ -1963,20 +2128,23 @@ function onOwnerSubmit() {
   btn.disabled = true;
   btn.textContent = 'داره چک می‌شه…';
   Store.signIn(email, pass).then(function () {
-    return Store.secrets(state.table.id);
-  }).then(function (rows) {
-    var mine = (rows || []).filter(function (r) { return r.table_id === state.table.id; });
-    if (state.items.length && !mine.length) {
+    /* مالکیت را از RPC امن SECURITY DEFINER می‌پرسیم، نه از secrets (که قبل از تحویل سال خالی است) */
+    return Store.isMine(state.table.id);
+  }).then(function (mine) {
+    if (mine !== true) {
+      clearAuth();
       throw new Error('این حساب صاحب این سفره نیست');
     }
-    state.secrets = rows || [];
     state.isOwner = true;
+    state.secrets = [];
     state.previewOpen = false;
+    setPreviewFlag(false);
     closeOverlays();
     render();
     toast('خوش اومدی صاحب سفره ✦');
+    return loadMyTables().then(function () { return refresh(); });
   }).catch(function (err) {
-    toast(String(err.message || 'ورود انجام نشد'));
+    toast(String((err && err.message) || 'ورود انجام نشد'));
   }).then(function () {
     btn.disabled = false;
     btn.textContent = 'باز کن';
@@ -1988,9 +2156,10 @@ function ownerOut() {
   state.secrets = null;
   state.previewOpen = false;
   setPreviewFlag(false);
+  if (IS_LIVE) { clearAuth(); state.tables = []; }
   closeOverlays();
   render();
-  toast('برگشتی به حالت مهمون');
+  toast(IS_LIVE ? 'از حسابت خارج شدی' : 'برگشتی به حالت مهمون');
 }
 
 function togglePreview(on) {
@@ -2039,13 +2208,18 @@ function randomPin() {
 }
 
 function openCreate() {
+  var signedIn = IS_LIVE && state.liveToken && state.liveUser;
   $('#newName').value = '';
   $('#newSlug').value = '';
-  $('#newPin').value = randomPin();
+  $('#newPin').value = IS_LIVE ? '' : randomPin();
   $('#newEmail').value = '';
   $('#newPass').value = '';
   $('#createShare').hidden = true;
-  $('#createAuthBox').hidden = !IS_LIVE;
+  $('#newPinBox').hidden = IS_LIVE;
+  $('#createAuthBox').hidden = !IS_LIVE || signedIn;
+  $('#createIntro').textContent = IS_LIVE
+    ? 'یه سفره‌ی تازه با اسم خودت بساز؛ یه لینک بهت می‌ده که توی استوری می‌ذاری و دوستات روش آرزو می‌ذارن.'
+    : 'یه سفره‌ی تازه با اسم خودت، یه لینک که توی استوری می‌ذاری، و یه رمز که فقط خودت می‌دونی.';
   slugDirty = false;
   updateSlugPreview();
   openOverlay('#ovCreate');
@@ -2054,7 +2228,7 @@ function openCreate() {
 
 function updateSlugPreview() {
   var slug = $('#newSlug').value.trim();
-  $('#slugPreview').textContent = 'haftsin.ir/s/' + (slug || '…');
+  $('#slugPreview').textContent = shareUrlText(slug || '…');
 }
 
 function submitCreate() {
@@ -2068,10 +2242,11 @@ function submitCreate() {
     $('#newSlug').focus();
     return;
   }
-  if (!/^\d{4,8}$/.test(pin)) { toast('رمز ۴ رقمی بذار'); $('#newPin').focus(); return; }
+  if (!IS_LIVE && !/^\d{4,8}$/.test(pin)) { toast('رمز ۴ رقمی بذار'); $('#newPin').focus(); return; }
   var email = $('#newEmail').value.trim();
   var pass = $('#newPass').value;
-  if (IS_LIVE && (!email || pass.length < 6)) {
+  var signedIn = IS_LIVE && state.liveToken && state.liveUser;
+  if (IS_LIVE && !signedIn && (!email || pass.length < 6)) {
     toast('برای نسخه‌ی زنده ایمیل و رمز عبور لازمه');
     return;
   }
@@ -2085,8 +2260,11 @@ function submitCreate() {
       for (var i = 0; i < tables.length; i++) if (tables[i].id === t.id) tables[i].pin = pin;
       writeJSON(LS_TABLES, tables);
       state.tables = tables;
+    } else if (state.liveToken && state.liveUser) {
+      loadMyTables();
     }
     state.table = t;
+    state.landing = false;
     state.items = [];
     state.secrets = [];
     state.isOwner = true;
@@ -2095,13 +2273,15 @@ function submitCreate() {
     try { localStorage.setItem(LS_MINE + t.id, '1'); } catch (e) { /* بی‌خطر */ }
     render();
     $('#createShare').hidden = false;
-    $('#shareUrl').textContent = 'haftsin.ir/s/' + t.slug;
-    $('#shareHint').innerHTML = 'لینک رو توی استوری بذار تا دوستات بیان آرزوشون رو بذارن.<br>رمز سفره‌ی خودت (برای ورود دوباره): <b style="color:#f2dda9">' + fa(pin) + '</b>';
+    $('#shareUrl').textContent = shareUrlText(t.slug);
+    $('#shareHint').innerHTML = IS_LIVE
+      ? 'لینک رو توی استوری بذار تا دوستات بیان آرزوشون رو بذارن.<br>برای دیدن آرزوها بعد از تحویل سال، با همون ایمیل و رمز حسابت وارد شو.'
+      : 'لینک رو توی استوری بذار تا دوستات بیان آرزوشون رو بذارن.<br>رمز سفره‌ی خودت (برای ورود دوباره): <b style="color:#f2dda9">' + fa(pin) + '</b>';
     toast('سفره‌ات آماده‌ست ✦');
     burstPetals(16);
     updateUrl(t.slug);
   }).catch(function (err) {
-    toast(String(err.message || 'ساختن سفره انجام نشد'));
+    toast(String((err && err.message) || 'ساختن سفره انجام نشد'));
   }).then(function () {
     btn.disabled = false;
     btn.textContent = 'سفره‌مو بساز';
@@ -2114,22 +2294,40 @@ function workingUrl(slug) {
   return base + '?s=' + encodeURIComponent(slug);
 }
 
+function shareUrlText(slug) {
+  if (!IS_LIVE) return 'haftsin.ir/s/' + (slug || '…');
+  if (!slug || slug === '…') return workingUrl('').replace(/\?s=$/, '?s=…');
+  return workingUrl(slug);
+}
+
 function copyShare() {
   var slug = state.table ? state.table.slug : '';
-  var pretty = 'haftsin.ir/s/' + slug;
   var real = workingUrl(slug);
   var done = function (okText) { toast(okText); };
+  var manual = function () {
+    toast('کپی خودکار نشد — لینک رو از این کادر کپی کن');
+    openInfo('لینک سفره',
+      '<p class="msg-text">لینک رو از اینجا انتخاب و کپی کن:</p>' +
+      '<input type="text" id="copyManual" readonly dir="ltr" value="' + esc(real) + '" style="margin-top:8px">',
+      '<button class="btn-ghost" data-close type="button">بستن</button>');
+    var inp = $('#copyManual');
+    if (inp) { inp.focus(); inp.select(); }
+  };
   var fallback = function () {
     try {
-      var range = document.createRange();
-      var node = $('#shareUrl');
-      range.selectNodeContents(node);
-      var sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
+      var ta = document.createElement('textarea');
+      ta.value = real;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, real.length); } catch (e) { /* بی‌خطر */ }
       var ok = document.execCommand && document.execCommand('copy');
-      done(ok ? 'لینک کپی شد ✦' : 'دستی کپی کن: ' + pretty);
-    } catch (e) { done('دستی کپی کن: ' + pretty); }
+      document.body.removeChild(ta);
+      if (ok) { done('لینک کپی شد ✦'); return; }
+    } catch (e) { /* برو به کپی دستی */ }
+    manual();
   };
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(real).then(function () { done('لینک کپی شد ✦'); }, fallback);
@@ -2214,7 +2412,7 @@ function renderOwner() {
   $('#ownerChip').hidden = !state.isOwner;
   var meta = $('.meta-row');
   var bar = document.getElementById('previewBar');
-  if (state.isOwner) {
+  if (state.isOwner && !IS_LIVE) {
     var unlocked = state.previewOpen || Date.now() >= TAHVIL_MS;
     if (!bar && meta) {
       bar = document.createElement('button');
@@ -2239,14 +2437,35 @@ function renderOwner() {
     } else if (state.previewOpen) {
       note.textContent = 'پیش‌نمایش روشنه — این نامه‌ها فقط روی همین دستگاه باز شدن. روی نسخه‌ی واقعی، لحظه‌ی تحویل سال باز می‌شن.';
     } else {
-      note.textContent = 'تو صاحب این سفره‌ای. نامه‌ها ' + tahvilRemaining() + ' دیگه باز می‌شن؛ برای تست می‌تونی پیش‌نمایش رو روشن کنی.';
+      note.textContent = IS_LIVE
+        ? 'تو صاحب این سفره‌ای. نامه‌ها ' + tahvilRemaining() + ' دیگه باز می‌شن.'
+        : 'تو صاحب این سفره‌ای. نامه‌ها ' + tahvilRemaining() + ' دیگه باز می‌شن؛ برای تست می‌تونی پیش‌نمایش رو روشن کنی.';
     }
   }
 }
 
+function renderLanding() {
+  state.landing = true;
+  document.title = 'سفره‌ی هفت‌سین ۱۴۰۶ · نوروز ۱۴۰۶';
+  var h1 = $('#sofrehTitle'); if (h1) h1.textContent = 'سفره‌ی هفت‌سین ۱۴۰۶';
+  var sub = $('#sofrehSub'); if (sub) sub.textContent = 'یه سفره‌ی هفت‌سین تعاملی بساز و لینکش رو با دوستات به اشتراک بذار — یا اگه لینک کسی رو داری، همون رو باز کن.';
+  var mr = $('.meta-row'); if (mr) mr.hidden = true;
+  var ln = $('#lockNote'); if (ln) ln.hidden = true;
+  var tab = $('#drawerTab'); if (tab) tab.hidden = true;
+  var oc = $('#ownerChip'); if (oc) oc.hidden = true;
+  var bar = document.getElementById('previewBar'); if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+  var ctaText = $('#ctaText'); if (ctaText) ctaText.textContent = 'سفره‌ی خودت رو بساز';
+  var ctaBar = document.querySelector('.cta-bar'); if (ctaBar) ctaBar.hidden = false;
+  var layer = $('#wishLayer'); if (layer) layer.innerHTML = '';
+  var cnt = $('#countNum'); if (cnt) cnt.textContent = '۰';
+}
+
 function render() {
-  if (!state.table) return;
+  if (!state.table) { renderLanding(); return; }
+  state.landing = false;
   var t = state.table;
+  var mr = $('.meta-row'); if (mr) mr.hidden = false;
+  var ln = $('#lockNote'); if (ln) ln.hidden = false;
   document.title = 'سفره‌ی هفت‌سین ' + t.name + ' · نوروز ۱۴۰۶';
   $('#sofrehTitle').textContent = 'سفره‌ی هفت‌سین ' + t.name;
   $('#sofrehSub').textContent = state.isOwner
@@ -2263,6 +2482,7 @@ function refresh() {
   return Store.items(state.table.id).then(function (items) {
     state.items = items || [];
     if (state.isOwner) {
+      if (IS_LIVE && Date.now() < TAHVIL_MS) { state.secrets = []; return null; }
       return Store.secrets(state.table.id).then(function (rows) {
         state.secrets = rows || [];
       }, function () { state.secrets = null; });
@@ -2272,7 +2492,7 @@ function refresh() {
     .catch(function (err) {
       state.items = [];
       render();
-      if (window.console && console.warn) console.warn(err);
+      if (window.console && window.console.warn) console.warn(err);
     });
 }
 
@@ -2322,26 +2542,51 @@ function gotoTable(id) {
   for (var i = 0; i < state.tables.length; i++) if (state.tables[i].id === id) t = state.tables[i];
   if (!t) return;
   state.table = t;
+  state.landing = false;
   state.items = [];
   state.secrets = null;
-  state.isOwner = isMine(t.id);
+  state.isOwner = IS_LIVE ? false : isMine(t.id);
   state.previewOpen = false;
   setPreviewFlag(false);
   closeOverlays();
   updateUrl(t.slug);
-  refresh().then(function () { toast('سفره‌ی ' + t.name + ' باز شد'); });
+  var own = IS_LIVE
+    ? (state.liveToken && state.liveUser
+        ? Store.isMine(t.id).then(function (ok) { state.isOwner = !!ok; }, function () { state.isOwner = false; })
+        : Promise.resolve())
+    : Promise.resolve();
+  own.then(function () {
+    render();
+    return refresh();
+  }).then(function () { toast('سفره‌ی ' + t.name + ' باز شد'); });
 }
 
 function showUnknown(slug) {
+  if (IS_LIVE) {
+    openInfo('این سفره پیدا نشد',
+      '<div class="centered">' +
+        '<div class="lock-orb">' + LOCK_ICON + '</div>' +
+        '<p class="msg-title">شاید لینک اشتباهه یا هنوز ساخته نشده</p>' +
+        '<p class="msg-text">می‌خوای سفره‌ی خودت رو بسازی؟ یه اسم و یه آیدی انتخاب کن، لینکت آماده‌ست.</p>' +
+      '</div>',
+      '<button class="btn-ghost" data-act="create" type="button">سفره‌ی خودت رو بساز</button>' +
+      '<button class="btn-ghost" data-act="about" type="button">چه‌طوری کار می‌کنه؟</button>');
+    return;
+  }
   openInfo('این سفره پیدا نشد',
     '<div class="centered"><p class="msg-text">سفره‌ی <b dir="ltr">' + esc(slug) + '</b> روی این دستگاه نیست. توی این پیش‌نمایش، سفره‌ها فقط روی همون مرورگری ذخیره می‌شن که ساختنشون؛ برای لینک عمومی واقعی باید سایت به دیتابیس Supabase وصل بشه (راهنماش توی README هست).</p></div>',
-    (IS_LIVE ? '' : '<button class="btn-ghost" data-act="demo" type="button">دیدن سفره‌ی نمونه‌ی آنیتا</button>') +
+    '<button class="btn-ghost" data-act="demo" type="button">دیدن سفره‌ی نمونه‌ی آنیتا</button>' +
     '<button class="btn-ghost" data-act="create" type="button">سفره‌ی خودت رو بساز</button>');
 }
 
 /* ===========================================================================
    ۱۸. وصل کردن رویدادها
    =========================================================================== */
+function onCtaClick() {
+  if (!state.table) { openCreate(); return; }
+  openWish();
+}
+
 function bindEvents() {
   document.addEventListener('click', function (e) {
     var pre = e.target.closest ? e.target.closest('#previewBar') : null;
@@ -2374,12 +2619,13 @@ function bindEvents() {
   });
 
   $('#btnMenu').addEventListener('click', openMenu);
-  $('#btnWish').addEventListener('click', openWish);
+  $('#btnWish').addEventListener('click', onCtaClick);
   $('#drawerTab').addEventListener('click', function () { openDrawer(0); });
   $('#wishSubmit').addEventListener('click', submitWish);
   $('#ownerSubmit').addEventListener('click', onOwnerSubmit);
   $('#createSubmit').addEventListener('click', submitCreate);
   $('#copyShare').addEventListener('click', copyShare);
+  $('#forgotPass').addEventListener('click', recoverPassword);
 
   $('#itemGrid').addEventListener('click', function (e) {
     var b = e.target.closest('[data-item]');
@@ -2438,29 +2684,48 @@ function boot() {
   try { slug = (new URLSearchParams(location.search).get('s') || '').trim().toLowerCase(); }
   catch (e) { slug = ''; }
 
-  var start = IS_LIVE
-    ? (slug ? Store.findTable(slug) : Store.findTable('anita')).then(function (t) {
-        return { table: t, unknown: !!slug && !t };
-      })
-    : Store.loadTables().then(function (tables) {
-        var found = null;
-        if (slug) {
-          for (var i = 0; i < tables.length; i++) if (tables[i].slug === slug) found = tables[i];
-        }
-        return { table: found || tables[0], unknown: !!slug && !found };
+  var start;
+  if (IS_LIVE) {
+    start = restoreSession().then(function () {
+      if (!slug) return { table: null, landing: true, unknown: false };
+      return Store.findTable(slug).then(function (t) {
+        return { table: t, unknown: !t };
       });
+    });
+  } else {
+    start = Store.loadTables().then(function (tables) {
+      var found = null;
+      if (slug) {
+        for (var i = 0; i < tables.length; i++) if (tables[i].slug === slug) found = tables[i];
+      }
+      return { table: found || tables[0], unknown: !!slug && !found };
+    });
+  }
 
   start.then(function (res) {
-    state.table = res.table;
+    state.table = res.table || null;
     if (!state.table) {
-      renderCount();
-      $('.hero').insertAdjacentHTML('beforeend', '<p class="msg-text" style="margin-top:10px">فعلاً سفره‌ای آماده نیست. یکی بساز!</p>');
-      return;
+      renderLanding();
+      if (res.unknown) showUnknown(slug);
+      return IS_LIVE ? loadMyTables() : null;
     }
     if (!IS_LIVE && !res.unknown) updateUrl(state.table.slug);
-    if (isMine(state.table.id)) state.isOwner = true;
-    return refresh().then(function () {
-      if (res.unknown) showUnknown(slug);
+    if (!IS_LIVE && isMine(state.table.id)) state.isOwner = true;
+    var signedIn = IS_LIVE && state.liveToken && state.liveUser;
+    return (signedIn
+      ? Store.isMine(state.table.id).then(function (ok) {
+          if (ok) state.isOwner = true;
+        }, function (err) {
+          if (err && (err.status === 401 || err.code === '42501')) clearAuth();
+        })
+      : Promise.resolve()
+    ).then(function () {
+      if (IS_LIVE && state.liveToken && state.liveUser) return loadMyTables();
+      return null;
+    }).then(function () {
+      return refresh().then(function () {
+        if (res.unknown) showUnknown(slug);
+      });
     });
   }).catch(function (err) {
     toast('باز کردن سفره ممکن نشد');
@@ -2475,6 +2740,11 @@ function init() {
   bindEvents();
   tickCountdown();
   setInterval(tickCountdown, 1000);
+  if (IS_LIVE) {
+    $('#newPinBox').hidden = true;
+    $('#slugPreview').textContent = shareUrlText('…');
+    $('#shareUrl').textContent = shareUrlText('…');
+  }
   boot();
 }
 
