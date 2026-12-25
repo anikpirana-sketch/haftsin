@@ -499,8 +499,9 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
 .row-item .rn b{ display:block; font-size:13px; font-weight:700; color:var(--cream); }
 .row-item .rn span{ font-size:10.5px; color:rgba(248,240,221,.5); }
 .row-item .go{
-  appearance:none; flex:none; min-height:36px; padding:0 14px; border-radius:999px; cursor:pointer;
-  font:inherit; font-size:12px; color:#20180a; background:linear-gradient(135deg,#f2dda9,#cfae6b); border:0;
+  appearance:none; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  height:34px; padding:0 16px; border-radius:999px; cursor:pointer; line-height:1; white-space:nowrap;
+  font:inherit; font-size:12px; font-weight:700; color:#20180a; background:linear-gradient(135deg,#f2dda9,#cfae6b); border:0;
 }
 
 .share-card{
@@ -595,6 +596,8 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
   .designer-note{ margin:6px auto 2px; }
   .cta-bar{ bottom: calc(70px + var(--safe-b)); padding-bottom:14px; }
   .toast{ bottom: calc(176px + var(--safe-b)); }
+  .overlay{ padding-bottom: calc(68px + var(--safe-b)); }
+  .sheet{ max-height: calc(90vh - 68px); }
   input, textarea, select{ font-size:16px; }
 }
 </style>
@@ -1919,8 +1922,12 @@ function openMenu() {
     if (!state.isOwner && IS_LIVE && state.liveToken && state.liveUser) {
       html += rowBtn('خروج از حساب', String(state.liveUser.email || ''), 'ownerOut');
     }
-  } else if (IS_LIVE && state.liveToken && state.liveUser) {
-    html += rowBtn('خروج از حساب', String(state.liveUser.email || ''), 'ownerOut');
+  } else if (IS_LIVE) {
+    if (state.liveToken && state.liveUser) {
+      html += rowBtn('خروج از حساب', String(state.liveUser.email || ''), 'ownerOut');
+    } else {
+      html += rowBtn('ورود به سفره‌ی خودم', 'رفتن به سفره‌هایی که ساختی', 'owner');
+    }
   }
   html += rowBtn('سفره‌ی خودت رو بساز', 'یه لینک مال خودت بگیر', 'create');
   if (state.tables.length > 1) html += rowBtn('سفره‌های من', fa(state.tables.length) + ' سفره روی حسابت', 'tables');
@@ -2128,21 +2135,29 @@ function onOwnerSubmit() {
   btn.disabled = true;
   btn.textContent = 'داره چک می‌شه…';
   Store.signIn(email, pass).then(function () {
-    /* مالکیت را از RPC امن SECURITY DEFINER می‌پرسیم، نه از secrets (که قبل از تحویل سال خالی است) */
-    return Store.isMine(state.table.id);
-  }).then(function (mine) {
-    if (mine !== true) {
-      clearAuth();
-      throw new Error('این حساب صاحب این سفره نیست');
+    if (!state.table) {
+      return loadMyTables().then(function () {
+        closeOverlays();
+        if (!state.tables.length) { toast('هنوز سفره‌ای با این حساب ساخته نشده'); return; }
+        if (state.tables.length === 1) { gotoTable(state.tables[0].id); toast('خوش اومدی صاحب سفره ✦'); return; }
+        openTables();
+      });
     }
-    state.isOwner = true;
-    state.secrets = [];
-    state.previewOpen = false;
-    setPreviewFlag(false);
-    closeOverlays();
-    render();
-    toast('خوش اومدی صاحب سفره ✦');
-    return loadMyTables().then(function () { return refresh(); });
+    /* مالکیت را از RPC امن SECURITY DEFINER می‌پرسیم، نه از secrets (که قبل از تحویل سال خالی است) */
+    return Store.isMine(state.table.id).then(function (mine) {
+      if (mine !== true) {
+        clearAuth();
+        throw new Error('این حساب صاحب این سفره نیست');
+      }
+      state.isOwner = true;
+      state.secrets = [];
+      state.previewOpen = false;
+      setPreviewFlag(false);
+      closeOverlays();
+      render();
+      toast('خوش اومدی صاحب سفره ✦');
+      return loadMyTables().then(function () { return refresh(); });
+    });
   }).catch(function (err) {
     toast(String((err && err.message) || 'ورود انجام نشد'));
   }).then(function () {
