@@ -698,8 +698,10 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
     <span class="lbl">چی روی سفره بذاری؟</span>
     <div class="item-grid" id="itemGrid" role="group" aria-label="انتخاب آیتم"></div>
 
-    <span class="lbl">رنگش</span>
-    <div class="color-row" id="colorRow" role="group" aria-label="انتخاب رنگ"></div>
+    <div id="colorPickerBox">
+      <span class="lbl">رنگش</span>
+      <div class="color-row" id="colorRow" role="group" aria-label="انتخاب رنگ"></div>
+    </div>
 
     <span class="lbl">اسمت <span class="hint">(اگه خالی بذاری، ناشناس می‌مونه)</span></span>
     <input type="text" id="wishName" maxlength="28" placeholder="مثلاً هلیا" autocomplete="off">
@@ -1990,6 +1992,27 @@ function ezafe(w) {
   return w + 'ِ';
 }
 
+var COLORABLE_ITEMS = { egg: true, envelope: true };
+var DEFAULT_ITEM_COLOR = {
+  sabzeh: 'sabz',
+  mirror: 'firouze',
+  fish: 'anar',
+  sonbol: 'lilac',
+  apple: 'anar',
+  coin: 'zaferan',
+  candle: 'zaferan',
+  egg: 'lilac',
+  envelope: 'lilac'
+};
+
+function isColorable(itemId) {
+  return !!COLORABLE_ITEMS[itemId];
+}
+
+function effectiveColor(itemId, chosenColor) {
+  return isColorable(itemId) ? chosenColor : (DEFAULT_ITEM_COLOR[itemId] || 'zaferan');
+}
+
 function renderItemGrid() {
   var g = $('#itemGrid');
   g.innerHTML = '';
@@ -1999,7 +2022,7 @@ function renderItemGrid() {
     b.className = 'item-opt';
     b.setAttribute('data-item', it.id);
     b.setAttribute('aria-pressed', it.id === form.item ? 'true' : 'false');
-    b.innerHTML = tokenSVG(it.id, form.color) + '<span>' + it.name + '</span>';
+    b.innerHTML = tokenSVG(it.id, effectiveColor(it.id, form.color)) + '<span>' + it.name + '</span>';
     g.appendChild(b);
   });
 }
@@ -2019,8 +2042,14 @@ function renderColorRow() {
 }
 
 function updatePreview() {
-  $('#wishPreview').innerHTML = tokenSVG(form.item, form.color);
-  $('#wishPreviewCap').textContent = ezafe(itemOf(form.item).name) + ' ' + colorOf(form.color).name;
+  var canColor = isColorable(form.item);
+  var box = $('#colorPickerBox');
+  if (box) box.hidden = !canColor;
+  var c = effectiveColor(form.item, form.color);
+  $('#wishPreview').innerHTML = tokenSVG(form.item, c);
+  $('#wishPreviewCap').textContent = canColor
+    ? (ezafe(itemOf(form.item).name) + ' ' + colorOf(c).name)
+    : itemOf(form.item).name;
 }
 
 function openWish() {
@@ -2047,7 +2076,7 @@ function submitWish() {
   btn.disabled = true;
   btn.textContent = 'داره مهروموم می‌شه…';
   Store.addWish(state.table.id, {
-    sender_name: sender || null, item_type: form.item, color: form.color, message: msg
+    sender_name: sender || null, item_type: form.item, color: effectiveColor(form.item, form.color), message: msg
   }).then(function (rec) {
     closeOverlays();
     state.freshId = rec && rec.id;
