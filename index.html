@@ -626,7 +626,7 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
     </div>
 
     <div class="meta-row">
-      <span class="chip" id="countChip"><b id="countNum">۷</b> آرزو روی سفره</span>
+      <span class="chip" id="countChip"><b id="countNum">۰</b> آرزو روی سفره</span>
       <span class="chip owner" id="ownerChip" hidden>صاحب سفره ✦</span>
     </div>
   </header>
@@ -2450,6 +2450,7 @@ function boot() {
   start.then(function (res) {
     state.table = res.table;
     if (!state.table) {
+      renderCount();
       $('.hero').insertAdjacentHTML('beforeend', '<p class="msg-text" style="margin-top:10px">فعلاً سفره‌ای آماده نیست. یکی بساز!</p>');
       return;
     }
