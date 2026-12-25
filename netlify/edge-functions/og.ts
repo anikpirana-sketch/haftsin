@@ -23,8 +23,7 @@ function replaceMetaContent(html: string, attr: string, key: string, value: stri
   return html.replace(re, (_m, a: string, b: string) => a + value + b);
 }
 
-export default async function handler(context: { request: Request; next: () => Promise<Response> }) {
-  const req = context.request;
+export default async function handler(req: Request, context: { next: () => Promise<Response> }) {
   const url = new URL(req.url);
 
   // Only GET / with a valid ?s= slug
