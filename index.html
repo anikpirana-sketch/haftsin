@@ -771,8 +771,8 @@ textarea{ min-height:96px; resize:vertical; line-height:1.8; }
     <span class="lbl">اسمت روی سفره</span>
     <input type="text" id="newName" maxlength="24" placeholder="مثلاً سارا" autocomplete="off">
 
-    <span class="lbl">آیدی لینک <span class="hint">(حروف انگلیسی و خط تیره)</span></span>
-    <input type="text" id="newSlug" maxlength="24" placeholder="sara" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <span class="lbl">آیدی لینک <span class="hint">(خودکار ۴ کاراکتر تصادفی بهش اضافه می‌شه)</span></span>
+    <input type="text" id="newSlug" maxlength="24" placeholder="sara-7k2m" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
     <div class="slug-preview" id="slugPreview">haftsin.ir/s/…</div>
 
     <div id="newPinBox">
@@ -2217,6 +2217,19 @@ function normalizeSlug(v) {
 }
 
 var slugDirty = false;
+var currentSlugSuffix = '';
+
+function randomSuffix() {
+  var chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  var out = '';
+  for (var i = 0; i < 4; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+  return out;
+}
+
+function withSuffix(base, suf) {
+  var clean = normalizeSlug(base).slice(0, 19).replace(/-+$/g, '');
+  return clean ? (clean + '-' + suf) : '';
+}
 
 function randomPin() {
   return String(Math.floor(1000 + Math.random() * 9000));
@@ -2236,6 +2249,7 @@ function openCreate() {
     ? 'یه سفره‌ی تازه با اسم خودت بساز؛ یه لینک بهت می‌ده که توی استوری می‌ذاری و دوستات روش آرزو می‌ذارن.'
     : 'یه سفره‌ی تازه با اسم خودت، یه لینک که توی استوری می‌ذاری، و یه رمز که فقط خودت می‌دونی.';
   slugDirty = false;
+  currentSlugSuffix = randomSuffix();
   updateSlugPreview();
   openOverlay('#ovCreate');
   setTimeout(function () { $('#newName').focus(); }, 260);
@@ -2675,7 +2689,9 @@ function bindEvents() {
 
   $('#newName').addEventListener('input', function () {
     if (slugDirty) return;
-    $('#newSlug').value = slugify(this.value);
+    if (!currentSlugSuffix) currentSlugSuffix = randomSuffix();
+    var base = slugify(this.value);
+    $('#newSlug').value = base ? withSuffix(base, currentSlugSuffix) : '';
     updateSlugPreview();
   });
 
