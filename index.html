@@ -40,7 +40,7 @@
   --safe-t: env(safe-area-inset-top, 0px);
 }
 
-html, body { margin:0; padding:0; }
+html, body { margin:0; padding:0; width:100%; max-width:100%; overflow-x:clip; }
 
 body{
   font-family:"Vazirmatn", "VazirmatnEmbed", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
@@ -81,7 +81,7 @@ body::before{
 
 .app{
   position:relative; z-index:3;
-  max-width:480px; margin:0 auto;
+  max-width:480px; width:100%; margin:0 auto; overflow-x:clip;
   padding:calc(12px + var(--safe-t)) 15px calc(126px + var(--safe-b));
 }
 
@@ -157,7 +157,7 @@ h1{
 
 /* ---------- صحنه‌ی سفره ---------- */
 .stage{
-  position:relative; width:100%; aspect-ratio:2 / 3; margin:6px auto 12px;
+  position:relative; width:74%; aspect-ratio:2 / 3; margin:-8px auto 8px;
   touch-action:manipulation;
 }
 .cloth{
